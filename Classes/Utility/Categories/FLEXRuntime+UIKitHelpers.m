@@ -21,7 +21,8 @@
 
 #define FLEXObjectExplorerDefaultsImpl \
 - (FLEXObjectExplorerDefaults *)defaults { \
-    return self.tag; \
+    id tag = self.tag; \
+    return [tag isKindOfClass:FLEXObjectExplorerDefaults.class] ? tag : nil; \
 } \
  \
 - (void)setDefaults:(FLEXObjectExplorerDefaults *)defaults { \

@@ -84,6 +84,14 @@
         
         return [(id<FLEXMirror>)[FLEXSwiftMirror alloc] initWithSubject:cls];
     }
+
+    Class FLEXSwiftValueBox = NSClassFromString(@"FLEXSwiftValueBox");
+    if (FLEXSwiftValueBox && [self.object isKindOfClass:FLEXSwiftValueBox]) {
+        Class FLEXSwiftValueMirror = NSClassFromString(@"FLEXSwiftValueMirror");
+        if (FLEXSwiftValueMirror) {
+            return [(id<FLEXMirror>)[FLEXSwiftValueMirror alloc] initWithSubject:self.object];
+        }
+    }
     
     // No; not swift object, or Reflex unavailable
     return [FLEXMirror reflect:cls];

@@ -28,7 +28,7 @@ typedef NS_ENUM(NSUInteger, FLEXExplorerMode) {
     FLEXExplorerModeMove
 };
 
-@interface FLEXExplorerViewController () <FLEXHierarchyDelegate, UIAdaptivePresentationControllerDelegate>
+@interface FLEXExplorerViewController () <FLEXHierarchyDelegate, UIAdaptivePresentationControllerDelegate, UIGestureRecognizerDelegate>
 
 /// Tracks the currently active tool/mode
 @property (nonatomic) FLEXExplorerMode currentMode;
@@ -38,6 +38,9 @@ typedef NS_ENUM(NSUInteger, FLEXExplorerMode) {
 
 /// Gesture recognizer for showing additional details on the selected view
 @property (nonatomic) UITapGestureRecognizer *detailsTapGR;
+
+/// Gesture recognizer for selecting views under a tap
+@property (nonatomic) UITapGestureRecognizer *selectionTapGR;
 
 /// Only valid while a move pan gesture is in progress.
 @property (nonatomic) CGRect selectedViewFrameBeforeDragging;
@@ -131,6 +134,9 @@ typedef NS_ENUM(NSUInteger, FLEXExplorerMode) {
     UITapGestureRecognizer *selectionTapGR = [[UITapGestureRecognizer alloc]
         initWithTarget:self action:@selector(handleSelectionTap:)
     ];
+    selectionTapGR.cancelsTouchesInView = YES;
+    selectionTapGR.delegate = self;
+    self.selectionTapGR = selectionTapGR;
     [self.view addGestureRecognizer:selectionTapGR];
     
     // View moving
@@ -665,6 +671,24 @@ typedef NS_ENUM(NSUInteger, FLEXExplorerMode) {
     }
 }
 
+- (BOOL)gestureRecognizer:(UIGestureRecognizer *)gestureRecognizer
+       shouldReceiveTouch:(UITouch *)touch {
+    if (gestureRecognizer == self.selectionTapGR) {
+        UIView *view = touch.view;
+        if (view == self.explorerToolbar || [view isDescendantOfView:self.explorerToolbar]) {
+            return NO;
+        }
+
+        CGPoint point = [touch locationInView:self.view];
+        UIView *hitView = [self.view hitTest:point withEvent:nil];
+        if (hitView == self.explorerToolbar || [hitView isDescendantOfView:self.explorerToolbar]) {
+            return NO;
+        }
+    }
+
+    return YES;
+}
+
 - (void)handleChangeViewAtPointGesture:(UIPanGestureRecognizer *)sender {
     NSInteger max = self.viewsAtTapPoint.count - 1;
     NSInteger currentIdx = [self.viewsAtTapPoint indexOfObject:self.selectedView];
@@ -955,19 +979,12 @@ static BOOL FLEXIsDefaultSkippedView(UIView *view) {
         }
     }
 
-    // If the touch lands on a view matched by the skipped-view predicate
-    // or the built-in iOS 26+ default skip list, let it pass through so
-    // the view remains interactive during select/move mode.
-    {
-        UIWindow *const appKeyWindow = [FLEXUtility appKeyWindow];
-        if (appKeyWindow) {
-            const CGPoint pointInWindow = [appKeyWindow convertPoint:pointInWindowCoordinates fromView:nil];
-            UIView *const hitView = [appKeyWindow hitTest:pointInWindow withEvent:nil];
-            if (hitView && (FLEXIsDefaultSkippedView(hitView) ||
-                            (self.skippedViewPredicate && self.skippedViewPredicate(hitView)))) {
-                return NO;
-            }
-        }
+    // Toolbar touches are always owned by FLEX. Use hit-testing instead of
+    // only the toolbar frame so toolbar subview layout changes cannot leak
+    // a control tap to the target app underneath.
+    UIView *hitView = [self.view hitTest:pointInLocalCoordinates withEvent:nil];
+    if (hitView == self.explorerToolbar || [hitView isDescendantOfView:self.explorerToolbar]) {
+        return YES;
     }
 
     // Always if we're in selection mode
